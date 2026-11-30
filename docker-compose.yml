@@ -1,0 +1,143 @@
+name: bookbee
+
+x-service-env: &service-env
+  DB_HOST: mysql
+  DB_PORT: "3306"
+  DB_USER: root
+  DB_PASSWORD: ${DB_PASSWORD:-bookbee}
+  EUREKA_URL: http://discovery-server:8761/eureka/
+  JWT_SECRET: ${JWT_SECRET:-Qm9vayBCZWUgU2VjcmV0IEtleSAyMDI2IEJvb2tCZWU=}
+  INTERNAL_KEY: ${INTERNAL_KEY:-Qm9va0JlZS1JbnRlcm5hbC1TZXJ2aWNlLUtleS0yMDI2}
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: bookbee-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-bookbee}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+
+  discovery-server:
+    build:
+      context: .
+      args:
+        MODULE: discovery-server
+    container_name: bookbee-discovery
+    ports:
+      - "8761:8761"
+
+  auth-service:
+    build:
+      context: .
+      args:
+        MODULE: auth-service
+    container_name: bookbee-auth
+    environment:
+      <<: *service-env
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@bookbee.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
+    ports:
+      - "8081:8081"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      discovery-server:
+        condition: service_started
+    restart: on-failure
+
+  catalog-service:
+    build:
+      context: .
+      args:
+        MODULE: catalog-service
+    container_name: bookbee-catalog
+    environment:
+      <<: *service-env
+    ports:
+      - "8082:8082"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      discovery-server:
+        condition: service_started
+    restart: on-failure
+
+  order-service:
+    build:
+      context: .
+      args:
+        MODULE: order-service
+    container_name: bookbee-order
+    environment:
+      <<: *service-env
+    ports:
+      - "8083:8083"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      discovery-server:
+        condition: service_started
+    restart: on-failure
+
+  payment-service:
+    build:
+      context: .
+      args:
+        MODULE: payment-service
+    container_name: bookbee-payment
+    environment:
+      <<: *service-env
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+    ports:
+      - "8084:8084"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      discovery-server:
+        condition: service_started
+    restart: on-failure
+
+  review-service:
+    build:
+      context: .
+      args:
+        MODULE: review-service
+    container_name: bookbee-review
+    environment:
+      <<: *service-env
+    ports:
+      - "8085:8085"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      discovery-server:
+        condition: service_started
+    restart: on-failure
+
+  api-gateway:
+    build:
+      context: .
+      args:
+        MODULE: api-gateway
+    container_name: bookbee-gateway
+    environment:
+      EUREKA_URL: http://discovery-server:8761/eureka/
+    ports:
+      - "8080:8080"
+    depends_on:
+      discovery-server:
+        condition: service_started
+    restart: on-failure
+
+volumes:
+  mysql-data:
