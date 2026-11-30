@@ -1,7 +1,9 @@
 package com.bookbee.catalog.config;
 
+import java.util.Base64;
 import java.util.Collection;
 import java.util.List;
+import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -15,6 +17,8 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
@@ -48,6 +52,18 @@ public class SecurityConfig {
                 .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(jwtAuthenticationConverter())))
                 .addFilterBefore(new InternalKeyFilter(internalKey), AuthorizationFilter.class);
         return http.build();
+    }
+
+    /**
+     * Explicit HS256 JwtDecoder built from the shared secret. Declaring it here means
+     * startup never depends on property-based auto-configuration, and every service
+     * validates tokens with the same key auth-service signs with.
+     */
+    @Bean
+    public JwtDecoder jwtDecoder(
+            @Value("${spring.security.oauth2.resourceserver.jwt.secret:Qm9vayBCZWUgU2VjcmV0IEtleSAyMDI2IEJvb2tCZWU=}") String secret) {
+        byte[] key = Base64.getDecoder().decode(secret.trim());
+        return NimbusJwtDecoder.withSecretKey(new SecretKeySpec(key, "HmacSHA256")).build();
     }
 
     private JwtAuthenticationConverter jwtAuthenticationConverter() {
